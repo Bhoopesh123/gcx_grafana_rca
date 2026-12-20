@@ -36,7 +36,7 @@ def telemetry():
 
 
 def checkout(cart):
-    return {"total_cents": cart["subtotal_cents"] - cart["discount_cents"]}
+    return {"total_cents": cart["subtotal_cents"] - cart.get("discount_cents", 0)}
 
 
 from pathlib import Path
