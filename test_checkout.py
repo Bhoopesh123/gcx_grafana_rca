@@ -52,3 +52,39 @@ class CheckoutTests(unittest.TestCase):
         status, body = request("guest")
         self.assertEqual(status, 200)
         self.assertEqual(body["total_cents"], 2500)
+
+
+class TracingTests(unittest.TestCase):
+    def setUp(self):
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+        self.exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(self.exporter))
+        patcher = patch.multiple("app", tracer=provider.get_tracer("test"), counter=Mock())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def spans(self):
+        return {span.name: span for span in self.exporter.get_finished_spans()}
+
+    def test_guest_child_spans(self):
+        status, _ = request("guest")
+        self.assertEqual(status, 200)
+        spans = self.spans()
+        root = spans["POST /checkout"]
+        for name in ("checkout.cart_lookup", "checkout.validate", "checkout.create_order"):
+            self.assertEqual(spans[name].parent.span_id, root.context.span_id)
+            self.assertEqual(spans[name].attributes["checkout.mode"], "guest")
+
+    def test_unexpected_error_recorded_on_span(self):
+        from opentelemetry.trace import StatusCode
+        with patch("app.checkout", side_effect=KeyError("discount_cents")):
+            status, _ = request("guest")
+        self.assertEqual(status, 500)
+        root = self.spans()["POST /checkout"]
+        self.assertEqual(root.status.status_code, StatusCode.ERROR)
+        self.assertIn("KeyError", root.status.description)
+        self.assertEqual(root.events[0].name, "exception")
+        self.assertIn("exception.stacktrace", root.events[0].attributes)

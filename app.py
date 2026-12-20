@@ -46,13 +46,21 @@ def cents(value, name):
     return value
 
 
-def checkout(cart):
-    if cart.get("subtotal_cents") is None:
-        raise InvalidCart("subtotal_cents is required")
-    subtotal = cents(cart["subtotal_cents"], "subtotal_cents")
-    discount_raw = cart.get("discount_cents")
-    discount = cents(discount_raw or 0, "discount_cents")
-    return {"total_cents": max(subtotal - discount, 0)}
+def step(name, mode):
+    if not tracer:
+        return nullcontext()
+    return tracer.start_as_current_span(name, attributes={"checkout.mode": mode})
+
+
+def checkout(cart, mode="unknown"):
+    with step("checkout.validate", mode):
+        if cart.get("subtotal_cents") is None:
+            raise InvalidCart("subtotal_cents is required")
+        subtotal = cents(cart["subtotal_cents"], "subtotal_cents")
+        discount_raw = cart.get("discount_cents")
+        discount = cents(discount_raw or 0, "discount_cents")
+    with step("checkout.create_order", mode):
+        return {"total_cents": max(subtotal - discount, 0)}
 
 
 PAGE = Path(__file__).with_name("store.html").read_text(encoding="utf8")
@@ -74,13 +82,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/checkout/member", "/checkout/guest"):
             return self.send_error(404)
         mode = self.path.split("/")[-1]
-        cart = {"subtotal_cents": 2500}
-        if mode == "member":
-            cart["discount_cents"] = 500
         with tracer.start_as_current_span("POST /checkout") if tracer else nullcontext() as span:
             tid = format(span.get_span_context().trace_id, "032x") if span else "offline"
+            if span:
+                span.set_attributes({"mode": mode, "checkout.mode": mode, "release": release})
             try:
-                body, status = checkout(cart), 200
+                with step("checkout.cart_lookup", mode):
+                    cart = {"subtotal_cents": 2500}
+                    if mode == "member":
+                        cart["discount_cents"] = 500
+                body, status = checkout(cart, mode), 200
             except InvalidCart as error:
                 body, status = {"error": str(error)}, 400
                 log.warning("checkout rejected mode=%s trace_id=%s error=%r", mode, tid, error)
@@ -89,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
                 if span:
                     from opentelemetry.trace import StatusCode
                     span.record_exception(error)
-                    span.set_status(StatusCode.ERROR)
+                    span.set_status(StatusCode.ERROR, f"{type(error).__name__}: {error}")
                 log.exception("checkout failed mode=%s trace_id=%s error=%r", mode, tid, error)
             attrs = {"mode": mode, "status": str(status), "release": release}
             if span:
