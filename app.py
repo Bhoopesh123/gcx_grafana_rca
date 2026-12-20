@@ -1,0 +1,88 @@
+"""Local GrafanaCON demo. Enable OTLP with OTEL_EXPORTER_OTLP_ENDPOINT."""
+import json
+import logging
+import os
+from contextlib import nullcontext
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+log = logging.getLogger("checkout")
+tracer = counter = None
+release = os.getenv("RELEASE", "local")
+
+
+def telemetry():
+    global tracer, counter
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+
+    resource = Resource.create({"service.name": "stage-checkout", "service.version": release})
+    traces = TracerProvider(resource=resource)
+    traces.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    tracer = traces.get_tracer("checkout")
+    logs = LoggerProvider(resource=resource)
+    logs.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+    log.addHandler(LoggingHandler(logger_provider=logs))
+    reader = PeriodicExportingMetricReader(OTLPMetricExporter(), export_interval_millis=5000)
+    metrics = MeterProvider(resource=resource, metric_readers=[reader])
+    counter = metrics.get_meter("checkout").create_counter("demo_checkouts")
+
+
+def checkout(cart):
+    return {"total_cents": cart["subtotal_cents"] - cart["discount_cents"]}
+
+
+from pathlib import Path
+PAGE = Path(__file__).with_name("store.html").read_text(encoding="utf8")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, body, mime="application/json"):
+        data = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.reply(200, PAGE, "text/html")
+
+    def do_POST(self):
+        if self.path not in ("/checkout/member", "/checkout/guest"):
+            return self.send_error(404)
+        mode = self.path.split("/")[-1]
+        cart = {"subtotal_cents": 2500}
+        if mode == "member":
+            cart["discount_cents"] = 500
+        with tracer.start_as_current_span("POST /checkout") if tracer else nullcontext() as span:
+            tid = format(span.get_span_context().trace_id, "032x") if span else "offline"
+            try:
+                body, status = checkout(cart), 200
+            except Exception as error:
+                body, status = {"error": "Checkout failed"}, 500
+                if span:
+                    from opentelemetry.trace import StatusCode
+                    span.record_exception(error)
+                    span.set_status(StatusCode.ERROR)
+                log.exception("checkout failed mode=%s trace_id=%s error=%r", mode, tid, error)
+            attrs = {"mode": mode, "status": str(status), "release": release}
+            if span:
+                span.set_attributes(attrs)
+                counter.add(1, attrs)
+            log.info("checkout mode=%s status=%s release=%s trace_id=%s", mode, status, release, tid)
+            self.reply(status, json.dumps(dict(body, trace_id=tid, release=release)))
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
+        telemetry()
+    ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()

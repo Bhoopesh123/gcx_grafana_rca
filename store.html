@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stage Store · Checkout</title>
+<style>
+*{box-sizing:border-box}body{background:#10141e;color:#f4f3ee;font:18px system-ui;margin:0}
+main{width:min(1020px,92%);margin:7vh auto}header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+small,footer{font: bold 14px monospace;letter-spacing:2px;color:#ffc074}
+article,section{background:#1b2130;border:1px solid #384153;border-radius:22px;padding:clamp(18px,4vw,48px);margin:24px 0}
+article{display:grid;grid-template-columns:40% 1fr;align-items:center;gap:5%}
+svg{width:100%;max-height:310px}h1{font-size:clamp(32px,4vw,54px);line-height:1.05;margin:16px 0}
+p{color:#bbc6d8}button{font:inherit;font-weight:650;background:#ffae62;color:#181c27;border:0;padding:14px;border-radius:10px;cursor:pointer;margin:5px 3px 0 0}
+button+button,#copy{color:white;background:#354055}button:hover{filter:brightness(1.2)}button:disabled{opacity:.6}
+section{padding-block:26px}strong{font-size:24px}code{overflow-wrap:anywhere;color:#ccdaef}#copy{font-size:15px}
+@media(max-width:700px){article{display:block}svg{height:165px}main{margin:20px auto}}
+</style>
+<main><header><b>◉ &nbsp; Stage Store</b><small>GRAFANACON / LIVE DEMO</small></header>
+<article>
+<svg viewBox="0 0 340 290" role="img" aria-label="Cream mug with orange pulse artwork">
+<defs><linearGradient id="glaze"><stop stop-color="#bbb5b0"/><stop offset=".3" stop-color="#fff8eb"/><stop offset="1" stop-color="#dcd0bb"/></linearGradient></defs>
+<circle cx="152" cy="143" r="141" fill="#303b55"/><ellipse cx="155" cy="249" rx="125" ry="16" fill="#10141e"/>
+<circle cx="238" cy="143" r="53" fill="none" stroke="#e5dbc8" stroke-width="23"/>
+<path d="M50 66H245L232 215Q228 263 98 245Q66 240 63 215Z" fill="url(#glaze)"/>
+<ellipse cx="148" cy="66" rx="98" ry="24" fill="#fff5df"/><ellipse cx="148" cy="66" rx="86" ry="17" fill="#624034"/>
+<path d="M85 163h31l14-27 20 57 19-72 14 42h29" fill="none" stroke="#ed6527" stroke-width="9" stroke-linejoin="round"/></svg>
+<div><small>CONFERENCE COLLECTION</small><h1>Signal mug</h1><strong>$25.00</strong><p>Members save $5 at checkout.</p>
+<button data-mode="member">Member checkout</button>
+<button data-mode="guest">Guest checkout</button></div></article>
+<section aria-live="polite"><small>LAST REQUEST</small><h2 id="status">Ready for checkout</h2>
+<code id="trace">Select a checkout above</code> <button hidden id="copy">Copy trace ID</button></section>
+<footer>SIMULATED PURCHASE <span id="release"></span></footer></main>
+<script>
+const el=id=>document.getElementById(id), buttons=document.querySelectorAll('[data-mode]');
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('trace').textContent);el('copy').textContent='Copied'}catch{el('copy').textContent='Select ID manually'}};
+for(const button of buttons) button.onclick=async()=>{
+ const mode=button.dataset.mode;
+ buttons.forEach(b=>b.disabled=true);
+ el('copy').hidden=true;el('trace').textContent='';el('status').textContent='Checking out…';el('release').textContent='';
+ try{
+  const response=await fetch('/checkout/'+mode,{method:'POST'});
+  const data=await response.json();
+  el('status').textContent=mode+' · HTTP '+response.status+' · '+(response.ok?'Paid $'+(data.total_cents/100).toFixed(2):data.error);
+  el('status').style.color=response.ok?'#7ce6bd':'#ff8888';
+  el('release').textContent='RELEASE '+data.release;
+  el('trace').textContent=data.trace_id;
+  el('copy').textContent='Copy trace ID';el('copy').hidden=data.trace_id==='offline';
+ }catch{el('status').textContent='Store unavailable. Check the app terminal.'}
+ finally{buttons.forEach(b=>b.disabled=false)}
+};
+</script></html>
