@@ -36,8 +36,22 @@ def telemetry():
     counter = metrics.get_meter("checkout").create_counter("demo_checkouts")
 
 
+class InvalidCart(ValueError):
+    pass
+
+
+def cents(value, name):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise InvalidCart(f"{name} must be a non-negative integer")
+    return value
+
+
 def checkout(cart):
-    return {"total_cents": cart["subtotal_cents"] - cart.get("discount_cents", 0)}
+    if cart.get("subtotal_cents") is None:
+        raise InvalidCart("subtotal_cents is required")
+    subtotal = cents(cart["subtotal_cents"], "subtotal_cents")
+    discount = cents(cart.get("discount_cents", 0) or 0, "discount_cents")
+    return {"total_cents": max(subtotal - discount, 0)}
 
 
 PAGE = Path(__file__).with_name("store.html").read_text(encoding="utf8")
@@ -66,6 +80,9 @@ class Handler(BaseHTTPRequestHandler):
             tid = format(span.get_span_context().trace_id, "032x") if span else "offline"
             try:
                 body, status = checkout(cart), 200
+            except InvalidCart as error:
+                body, status = {"error": str(error)}, 400
+                log.warning("checkout rejected mode=%s trace_id=%s error=%r", mode, tid, error)
             except Exception as error:
                 body, status = {"error": "Checkout failed"}, 500
                 if span:
