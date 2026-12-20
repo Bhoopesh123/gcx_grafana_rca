@@ -31,18 +31,7 @@
     "to": "now"
   },
   "templating": {
-    "list": [
-      {
-        "type": "textbox",
-        "name": "trace",
-        "label": "Trace ID",
-        "query": "",
-        "current": {
-          "text": "",
-          "value": ""
-        }
-      }
-    ]
+    "list": []
   },
   "panels": [
     {
@@ -318,8 +307,8 @@
     },
     {
       "id": 3,
-      "title": "Tempo  /  Selected trace \u00b7 expand the exception event",
-      "type": "traces",
+      "title": "Tempo  /  Checkout traces \u00b7 select a trace ID for details",
+      "type": "table",
       "datasource": {
         "type": "tempo",
         "uid": "${DS_TEMPO}"
@@ -337,11 +326,15 @@
             "type": "tempo",
             "uid": "${DS_TEMPO}"
           },
-          "query": "$trace",
-          "queryType": "traceId"
+          "query": "{ resource.service.name = \"stage-checkout\" && name = \"POST /checkout\" }",
+          "queryType": "traceql",
+          "tableType": "traces",
+          "limit": 50
         }
       ],
-      "options": {}
+      "options": {
+        "showHeader": true
+      }
     }
   ]
 }

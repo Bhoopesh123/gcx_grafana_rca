@@ -87,7 +87,7 @@ python demo.py check
 python demo.py run
 ```
 
-Click both checkouts. Paste the guest trace ID into the dashboard and run `python3 demo.py investigate TRACE_ID` with that same ID. The [GCX script](investigate.sh) queries the last ten minutes. Allow a few seconds for ingestion.
+Click both checkouts. Select a checkout trace in the Tempo table to inspect it. For CLI investigation, run `python3 demo.py investigate TRACE_ID` with the guest trace ID. The [GCX script](investigate.sh) queries the last ten minutes. Allow a few seconds for ingestion.
 
 ## Rehearse the pull request
 
