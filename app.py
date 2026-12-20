@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+from pathlib import Path
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -39,7 +40,6 @@ def checkout(cart):
     return {"total_cents": cart["subtotal_cents"] - cart.get("discount_cents", 0)}
 
 
-from pathlib import Path
 PAGE = Path(__file__).with_name("store.html").read_text(encoding="utf8")
 
 
@@ -85,4 +85,4 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
         telemetry()
-    ThreadingHTTPServer(("127.0.0.1", 8080), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", int(os.getenv("PORT", "8080"))), Handler).serve_forever()

@@ -1,4 +1,4 @@
-"""Local launcher. Keep this file and .env outside the repair checkout."""
+"""Run from the repository root with local configuration in .env."""
 import json
 import os
 from pathlib import Path
@@ -9,6 +9,8 @@ import tempfile
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+if not Path(__file__).with_name(".env").is_file():
+    sys.exit("Copy .env.example to .env and fill in your settings.")
 cfg = {}
 for line in Path(__file__).with_name(".env").read_text().splitlines():
     match = re.fullmatch(r"(?:export )?([A-Z_]+)=(.*)", line.strip())

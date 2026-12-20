@@ -1,6 +1,7 @@
 """Exercise the running app before or after deploying the PR."""
 import argparse
 import json
+import os
 from urllib.request import urlopen
 from urllib.error import HTTPError
 
@@ -9,9 +10,10 @@ parser.add_argument("phase", choices=["before", "after"])
 parser.add_argument("--release", required=True)
 parser.add_argument("--live", action="store_true")
 args = parser.parse_args()
+port = int(os.getenv("PORT", "8080"))
 for mode in ("member", "guest"):
     try:
-        response = urlopen("http://127.0.0.1:8080/checkout/" + mode, data=b"", timeout=5)
+        response = urlopen(f"http://127.0.0.1:{port}/checkout/" + mode, data=b"", timeout=5)
     except HTTPError as exc:
         response = exc
     with response:

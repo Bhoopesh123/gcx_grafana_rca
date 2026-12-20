@@ -1,5 +1,8 @@
 name: Checkout contract
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -11,3 +14,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest -v
+      - run: python -m json.tool grafana/checkout.json > /dev/null
+      - name: Rehearse the incident and recovery on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          ./scripts/incident.sh
+          python -c 'from test_checkout import request; assert request("guest")[0] == 500 and request("member")[0] == 200'
+          ./scripts/restore.sh
+          python -m unittest -v
