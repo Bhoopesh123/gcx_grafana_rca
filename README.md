@@ -112,3 +112,16 @@ python3 verify.py after --release "$(git rev-parse --short HEAD)" --live
 ```
 
 Confirm both HTTP 200 responses in Grafana using the new release and trace IDs. Earlier failures remain visible until they leave the dashboard time range. Stop the server and run `./scripts/restore.sh` to return to main.
+
+
+### Recreate the incident
+
+From a clean main checkout, run:
+
+./scripts/incident.sh
+
+Restart the instrumented application:
+
+python3 demo.py run
+
+Guest checkout will now return HTTP 500, ready for your Codex investigation.
