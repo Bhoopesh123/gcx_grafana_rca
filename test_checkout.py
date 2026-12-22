@@ -48,6 +48,9 @@ class CheckoutTests(unittest.TestCase):
     def test_missing_discount_preserves_subtotal(self):
         self.assertEqual(checkout({"subtotal_cents": 1299}), {"total_cents": 1299})
 
+    def test_guest_cart_without_discount(self):
+        self.assertEqual(checkout({"subtotal_cents": 2500}, mode="guest"), {"total_cents": 2500})
+
     def test_guest(self):
         status, body = request("guest")
         self.assertEqual(status, 200)
