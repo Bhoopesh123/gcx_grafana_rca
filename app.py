@@ -57,7 +57,7 @@ def checkout(cart, mode="unknown"):
         if cart.get("subtotal_cents") is None:
             raise InvalidCart("subtotal_cents is required")
         subtotal = cents(cart["subtotal_cents"], "subtotal_cents")
-        discount_raw = cart.get("discount_cents")
+        discount_raw = cart["discount_cents"]
         discount = cents(discount_raw or 0, "discount_cents")
     with step("checkout.create_order", mode):
         return {"total_cents": max(subtotal - discount, 0)}
